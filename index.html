@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeerDash SI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* DeerDash SI: a navigation-style deer alert app. Green = road clear, amber = caution, red = deer on the road. */
+:root{color-scheme:dark;--night:#11161a;--panel:#161c21;--line:#2a343d;--ink:#eef1ee;--muted:#a3ada8;--sign:#ffc72c;--signInk:#1a1400;--clear:#39ff14;--clearInk:#03200a;--alarm:#ff1a1a;--amber:#ffb000;--amberInk:#2a1a00;--off:#3a434b;--blue:#2f7df6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--ink);font:16px/1.45 'Overpass',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
+button{font:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 390px;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"top top" "banner panel" "map panel";height:100%}
+.top{grid-area:top;display:flex;align-items:center;gap:14px;padding:8px 18px;background:#0b0f12;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;font-size:22px;color:var(--sign);letter-spacing:-.01em}
+.aid{margin-left:auto;color:var(--muted);font-size:13px;text-align:right}
+.roadname{color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.onoff{min-height:40px;border-radius:999px;border:2px solid var(--clear);background:transparent;color:var(--clear);font-weight:800;padding:0 14px;cursor:pointer;white-space:nowrap}
+.onoff[aria-pressed="false"]{border-color:#6b7780;color:#a3ada8}
+.banner{grid-area:banner;position:relative;display:flex;align-items:center;gap:16px;padding:14px 18px;min-height:116px;background:var(--clear);color:var(--clearInk)}
+.banner[data-s="high"]{background:var(--alarm);color:#fff}
+.banner[data-s="caution"]{background:var(--amber);color:var(--amberInk)}
+.banner[data-s="off"]{background:var(--off);color:#e6ebe8}
+.banner[data-l="3"]::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;animation:flash .7s steps(2,end) 3}
+@keyframes flash{50%{opacity:.18}}
+.icon{width:68px;height:68px;flex:none}
+.btxt{flex:1}
+.tag{display:inline-block;font-size:13px;font-weight:800;padding:2px 10px;border-radius:999px;border:2px solid currentColor;margin-bottom:6px}
+.big{font-weight:800;font-size:clamp(28px,4vw,46px);line-height:1.05;letter-spacing:-.02em}
+.dist{white-space:nowrap}
+.sub{font-size:16px;margin-top:4px;font-weight:600}
+.safe{background:#111;color:#fff;border-radius:16px;padding:8px 14px;text-align:center;line-height:1;white-space:nowrap;border:3px solid #fff}
+.safe small{display:block;font-size:12px;font-weight:700;letter-spacing:.02em;margin-bottom:4px;color:#ffd84d}
+.safe b{font-size:38px;font-weight:800}
+.safe span{font-size:14px;font-weight:700;margin-left:4px}
+.nr{border:2px solid currentColor;background:transparent;color:inherit;border-radius:999px;min-height:44px;padding:0 14px;font-weight:700;cursor:pointer;white-space:nowrap}
+.nr:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.mapwrap{grid-area:map;position:relative;background:#16201a;min-height:380px;overflow:hidden}
+#map{position:absolute;inset:0;width:100%;height:100%}
+#map text{font:600 15px 'Overpass',sans-serif;fill:#dfe6e1;paint-order:stroke;stroke:#16201a;stroke-width:5px}
+.legend{position:absolute;left:12px;bottom:10px;right:12px;display:flex;gap:8px 10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px;background:rgba(11,15,18,.85);padding:4px 10px;border-radius:8px}
+.cond{position:absolute;top:10px;left:12px;background:rgba(11,15,18,.85);color:var(--ink);font-size:14px;font-weight:700;padding:6px 12px;border-radius:8px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+.panel{grid-area:panel;background:var(--panel);border-left:1px solid var(--line);padding:16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.dash{display:grid;grid-template-columns:auto auto auto;gap:12px;align-items:center;justify-content:start}
+.speedo .num{font-weight:800;font-size:60px;line-height:.9;font-variant-numeric:tabular-nums}
+.speedo .unit{color:var(--muted);font-size:14px}
+.speedo.over .num{color:#ff5a52}
+.limit{background:#fff;color:#111;border:3px solid #111;box-shadow:0 0 0 2px #fff;border-radius:6px;width:72px;text-align:center;padding:5px 2px 3px;font-weight:800;line-height:1.05;font-size:11px}
+.limit b{display:block;font-size:32px;line-height:1}
+.adv{background:var(--sign);color:#111;border:3px solid #111;box-shadow:0 0 0 2px var(--sign);border-radius:6px;width:86px;text-align:center;padding:5px 2px 3px;font-weight:800;line-height:1.05;font-size:11px}
+.adv b{display:block;font-size:32px;line-height:1}
+.adv.low{animation:glow 1s ease-in-out infinite}
+@keyframes glow{50%{box-shadow:0 0 0 6px #ffe27a}}
+.why{background:#1d252b;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--muted);display:grid;gap:4px}
+.why div{display:flex;justify-content:space-between;gap:10px}
+.why b{color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{min-height:46px;border-radius:12px;border:1px solid #34414b;background:#222b33;color:var(--ink);font-weight:600;padding:0 14px;cursor:pointer}
+.btn:hover{background:#2a343d}
+.btn:focus-visible,.rep:focus-visible,input:focus-visible,.onoff:focus-visible{outline:3px solid var(--sign);outline-offset:2px}
+.btn[aria-pressed="true"]{border-color:var(--sign);background:#2e2a14;color:var(--sign)}
+.go{flex:1;background:var(--blue);border-color:var(--blue);color:#fff;font-size:18px;font-weight:800;min-height:56px}
+.go:hover{background:#4a8ff7}
+.speedrow{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:10px;align-items:center}
+input[type=range]{width:100%;accent-color:var(--sign);height:30px}
+.label{font-size:13px;color:var(--muted);margin-bottom:6px}
+.reps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rep{min-height:84px;border:0;border-radius:16px;font-size:20px;font-weight:800;cursor:pointer;line-height:1.1;padding:8px}
+.rep small{display:block;font-size:13px;font-weight:600;opacity:.75;margin-top:4px}
+.rep.live{background:var(--sign);color:var(--signInk)}
+.rep.dead{background:#e9ecef;color:#111}
+.rep.yes{background:var(--clear);color:var(--clearInk)}
+.rep.no{background:#e9ecef;color:#111}
+.rep:active{transform:scale(.98)}
+h2{font-size:17px;margin:0 0 8px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li.card{background:#1d252b;border:1px solid var(--line);border-radius:12px;padding:12px}
+.ct{font-weight:800;font-size:17px;display:flex;gap:8px;align-items:center}
+.cm{font-size:14px;color:var(--muted);margin:4px 0 8px}
+.cm b{color:var(--ink);font-weight:600}
+.card .btn{min-height:40px;font-size:14px;min-width:64px}
+.q{font-size:14px;color:var(--ink);font-weight:700;margin-right:4px}
+.empty{color:var(--muted);font-size:14px}
+.note{font-size:13px;color:var(--muted);margin:0}
+.sheet,.toast{position:fixed;left:50%;transform:translateX(-50%);z-index:20;width:min(440px,calc(100% - 32px))}
+.sheet{bottom:16px;background:#1d252b;border:1px solid #3a4752;border-radius:18px;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.sheet .reps .rep{min-height:72px;font-size:20px}
+.toast{bottom:16px;background:#eef1ee;color:#111;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;font-weight:600}
+.toast button{background:none;border:0;color:#1a5fd1;font-weight:800;min-height:40px;cursor:pointer}
+.drone{background:#1d252b;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px}
+.drone h2{margin:0}
+.drone canvas{display:block;width:100%;height:auto;border-radius:8px;background:#05030c}
+.dcap{font-size:14px;color:var(--ink);margin:0}
+.dres{font-size:14px;color:var(--muted);margin:0}
+.dres b{color:var(--ink)}
+[hidden]{display:none!important}
+@keyframes pulse{0%{r:11;opacity:.8}100%{r:28;opacity:0}}
+.ring{animation:pulse 1.6s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.ring{animation:none;opacity:0}.banner[data-l="3"]::after,.adv.low{animation:none}}
+@media(max-width:900px){
+html,body{height:auto}
+.top{flex-wrap:wrap;row-gap:4px}
+.aid{margin-left:0;text-align:left;flex-basis:100%;font-size:12.5px;order:5}
+.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"top" "banner" "map" "panel";height:auto}
+.banner{position:sticky;top:0;z-index:5;min-height:96px;padding:12px 16px;flex-wrap:wrap;gap:6px 12px}
+.icon{width:54px;height:54px}
+.btxt{flex:1 1 calc(100% - 68px)}
+.big{font-size:clamp(26px,7.4vw,36px)}
+.sub{font-size:15px}
+.safe{margin-left:66px;padding:6px 12px}
+.safe b{font-size:30px}
+.nr{min-height:40px}
+.mapwrap{height:auto;min-height:0}
+#map{position:relative;display:block;height:auto;aspect-ratio:1000/640}
+#map text{font-size:30px;stroke-width:8px}
+.legend{position:static;padding:8px 12px 12px;gap:6px 8px}
+.legend span{padding:3px 8px}
+.panel{border-left:0;overflow:visible}
+}
+@media(max-width:420px){.speedo .num{font-size:50px}.dash{gap:8px}.adv{width:78px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">DeerDash SI</div>
+    <div class="roadname" id="roadName">County Route 517</div>
+    <div class="aid">A driving aid, not a substitute for careful driving or road signs</div>
+    <button class="onoff" id="tEnabled" aria-pressed="true">Alerts on</button>
+  </header>
+
+  <section class="banner" id="banner" data-s="clear" data-l="0" data-c="">
+    <svg class="icon" id="iClear" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="44" fill="none" stroke="#03200a" stroke-width="9"/>
+      <path d="M29 51L44 66L72 36" fill="none" stroke="#03200a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <svg class="icon" id="iZone" viewBox="0 0 100 100" aria-hidden="true" hidden>
+      <rect x="15" y="15" width="70" height="70" rx="7" transform="rotate(45 50 50)" fill="#ffc72c" stroke="#2a1a00" stroke-width="5"/>
+      <path fill="#1a1400" d="M29 57Q36 49 55 50L62 43L64 35L68 33L73 36L69 44L67 54Q66 61 62 63L63 73L59 73L57 63L41 63L39 73L35 73L35 62Q29 61 29 57Z"/>
+      <path stroke="#1a1400" stroke-width="2.5" fill="none" stroke-linecap="round" d="M66 34L63 26M63 26L60 23M63 26L65 22M70 34L72 26M72 26L70 22M72 26L75 23"/>
+    </svg>
+    <svg class="icon" id="iLive" viewBox="0 0 100 100" aria-hidden="true" hidden>
+      <circle cx="50" cy="50" r="46" fill="#fff"/>
+      <path fill="#b00000" d="M27 58Q34 50 53 51L60 44L62 36L66 34L71 37L67 45L65 55Q64 62 60 64L61 74L57 74L55 64L39 64L37 74L33 74L33 63Q27 62 27 58Z"/>
+      <path stroke="#b00000" stroke-width="2.5" fill="none" stroke-linecap="round" d="M64 35L61 27M61 27L58 24M61 27L63 23M68 35L70 27M70 27L68 23M70 27L73 24"/>
+      <path stroke="#b00000" stroke-width="4" stroke-linecap="round" d="M12 50H20M10 60H18M14 70H22"/>
+    </svg>
+    <svg class="icon" id="iDead" viewBox="0 0 100 100" aria-hidden="true" hidden>
+      <circle cx="50" cy="50" r="46" fill="#fff"/>
+      <path fill="#5b6066" d="M22 62Q30 54 50 55L70 56Q80 58 78 64L76 68L24 68Q20 66 22 62Z"/>
+      <path stroke="#5b6066" stroke-width="4" stroke-linecap="round" d="M30 68L26 76M44 68L44 77M60 68L62 77M72 66L78 74"/>
+      <path stroke="#d00000" stroke-width="7" stroke-linecap="round" d="M30 22L70 46M70 22L30 46"/>
+    </svg>
+    <svg class="icon" id="iOff" viewBox="0 0 100 100" aria-hidden="true" hidden>
+      <circle cx="50" cy="50" r="44" fill="none" stroke="#e6ebe8" stroke-width="8"/>
+      <rect x="36" y="32" width="9" height="36" rx="3" fill="#e6ebe8"/><rect x="55" y="32" width="9" height="36" rx="3" fill="#e6ebe8"/>
+    </svg>
+    <div class="btxt">
+      <div class="tag" id="bTag" hidden>Live deer</div>
+      <div class="big" id="bTitle"><span id="bTitleT">Road clear</span><span id="bDist" class="dist"></span></div>
+      <div class="sub" id="bSub">Press Start demo drive to begin</div>
+    </div>
+    <div class="safe" id="bSafe" hidden><small>SAFE SPEED</small><b id="bSafeN">45</b><span id="bSafeU">mph</span></div>
+    <button class="nr" id="notRel" hidden>Not relevant</button>
+  </section>
+  <div class="sr" id="announce" aria-live="assertive"></div>
+
+  <main class="mapwrap">
+    <svg id="map" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the demo route with deer crossings and reports">
+      <defs>
+        <pattern id="rows" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+          <rect width="14" height="14" fill="#3a3622"/><rect width="5" height="14" fill="#4a4429"/>
+        </pattern>
+        <pattern id="rainP" width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M8 0L2 16M26 12L20 28M38 26L32 42M16 30L10 46" stroke="#b9d4ff" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+        </pattern>
+        <pattern id="snowP" width="60" height="60" patternUnits="userSpaceOnUse">
+          <circle cx="8" cy="10" r="3" fill="#fff"/><circle cx="34" cy="22" r="2.5" fill="#fff"/><circle cx="50" cy="48" r="3" fill="#fff"/><circle cx="18" cy="44" r="2" fill="#fff"/>
+        </pattern>
+      </defs>
+      <rect width="1000" height="640" fill="#1f3324"/>
+      <g id="scenery"></g>
+      <rect id="snowGround" width="1000" height="640" fill="#eef3f6" opacity="0"/>
+      <path d="M40 590C180 600 230 470 330 450S470 520 560 420S600 230 720 210S900 200 960 60" fill="none" stroke="#0b0f12" stroke-width="36" stroke-linecap="round"/>
+      <path id="road" d="M40 590C180 600 230 470 330 450S470 520 560 420S600 230 720 210S900 200 960 60" fill="none" stroke="#3b434b" stroke-width="28" stroke-linecap="round"/>
+      <path d="M40 590C180 600 230 470 330 450S470 520 560 420S600 230 720 210S900 200 960 60" fill="none" stroke="#d8c25a" stroke-width="2" stroke-dasharray="14 12"/>
+      <g id="stretches"></g>
+      <path id="reach" d="M40 590C180 600 230 470 330 450S470 520 560 420S600 230 720 210S900 200 960 60" fill="none" stroke-width="28"/>
+      <path id="reach2" d="M40 590C180 600 230 470 330 450S470 520 560 420S600 230 720 210S900 200 960 60" fill="none" stroke-width="28"/>
+      <rect id="tint" width="1000" height="640" fill="#020814" opacity="0" pointer-events="none"/>
+      <g id="labels"></g>
+      <g id="marks"></g>
+      <g id="car">
+        <path id="lights" d="M-7 -12L-46 -120Q0 -132 46 -120L7 -12Z" fill="#fff6c8" opacity="0"/>
+        <g id="carBody"><circle r="20" fill="#2f7df6" opacity=".25"/><path d="M0 -14L10 11L0 5L-10 11Z" fill="#fff" stroke="#1a5fd1" stroke-width="3" stroke-linejoin="round"/></g>
+        <g id="walker" hidden><circle r="14" fill="#9b6bff" stroke="#fff" stroke-width="3"/><circle cy="-5" r="3" fill="#fff"/><path d="M0 -1V6M-4 10L0 6L4 10" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>
+        <g id="biker" hidden><circle r="14" fill="#14b8a6" stroke="#fff" stroke-width="3"/><circle cx="-5" cy="4" r="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="5" cy="4" r="4" fill="none" stroke="#fff" stroke-width="2"/><path d="M-5 4L0 -4L5 4" stroke="#fff" stroke-width="2" fill="none"/></g>
+      </g>
+      <g id="homeMark" hidden><circle r="16" fill="#9b6bff" stroke="#fff" stroke-width="3"/><path d="M-8 2L0 -7L8 2V8H-8Z" fill="#fff"/></g>
+      <rect id="fog" width="1000" height="640" fill="#cfd8de" opacity="0" pointer-events="none"/>
+      <rect id="rain" width="1000" height="640" fill="url(#rainP)" opacity="0" pointer-events="none"/>
+      <rect id="snow" width="1000" height="640" fill="url(#snowP)" opacity="0" pointer-events="none"/>
+    </svg>
+    <div class="cond" id="cond">Dusk, clear</div>
+    <div class="legend">
+      <span><i class="dot" style="background:#ff1a1a"></i>Live deer</span>
+      <span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#8a929a" stroke="#ff1a1a" stroke-width="2"/></svg>Dead in lane</span>
+      <span><i class="dot" style="background:#8a929a"></i>Dead on shoulder</span>
+      <span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="3" width="8" height="8" transform="rotate(45 7 7)" fill="#ffc72c"/></svg>Deer zone</span>
+      <span><i class="dot" style="background:rgba(57,255,20,.6)"></i>Warning reach</span>
+    </div>
+  </main>
+
+  <aside class="panel">
+    <div class="dash">
+      <div class="speedo" id="speedo"><div class="num" id="spd">45</div><div class="unit" id="spdU">mph now</div></div>
+      <div class="limit" aria-label="Speed limit"><span>SPEED<br>LIMIT</span><b id="lim">45</b></div>
+      <div class="adv" id="adv" aria-label="Safe speed"><span>SAFE<br>SPEED</span><b id="advN">45</b><span id="advU">MPH</span></div>
+    </div>
+    <div class="why" aria-label="Why DeerDash SI decides">
+      <div>Next hazard <b id="wNext">-</b></div>
+      <div>Chance it is a real danger (est.) <b id="wChance">-</b></div>
+      <div>Seconds away <b id="wTime">-</b></div>
+      <div>Warns at <b id="wWarn">-</b></div>
+      <div>Est. stopping distance <b id="wStop">-</b></div>
+      <div>Alerts go to <b id="wWho">This phone, driving</b></div>
+    </div>
+
+
+    <div class="row">
+      <button class="btn go" id="play">Start demo drive</button>
+      <button class="btn" id="jump">Next hazard</button>
+    </div>
+
+    <div>
+      <div class="label">Who is using the phone? (DeerDash SI only alerts drivers)</div>
+      <div class="row" id="travel">
+        <button class="btn" data-v="car" aria-pressed="true">Car or truck</button>
+        <button class="btn" data-v="walk" aria-pressed="false">Walking</button>
+        <button class="btn" data-v="bike" aria-pressed="false">Bike</button>
+        <button class="btn" data-v="home" aria-pressed="false">At home</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="label">How is the car driving?</div>
+      <div class="row" id="presets">
+        <button class="btn" data-m="safe" aria-pressed="true">At the limit</button>
+        <button class="btn" data-m="speed" aria-pressed="false">10 over</button>
+        <button class="btn" data-m="fast" aria-pressed="false">25 over</button>
+      </div>
+      <div class="speedrow" style="margin-top:10px">
+        <button class="btn" id="slower" aria-label="Slower">-</button>
+        <input type="range" id="spdR" min="0" max="80" step="1" value="45" aria-label="Car speed">
+        <button class="btn" id="faster" aria-label="Faster">+</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="label">Weather (changes the map, stopping distance and warning time)</div>
+      <div class="row" id="weather">
+        <button class="btn" data-w="clear" aria-pressed="true">Clear</button>
+        <button class="btn" data-w="rain" aria-pressed="false">Rain</button>
+        <button class="btn" data-w="fog" aria-pressed="false">Fog</button>
+        <button class="btn" data-w="snow" aria-pressed="false">Snow or ice</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="label">Time (changes the map and how often deer cross)</div>
+      <div class="row" id="tod">
+        <button class="btn" data-t="day" aria-pressed="false">Day</button>
+        <button class="btn" data-t="dusk" aria-pressed="true">Dusk</button>
+        <button class="btn" data-t="night" aria-pressed="false">Night</button>
+      </div>
+      <div class="row" id="season" style="margin-top:8px">
+        <button class="btn" data-n="rut" aria-pressed="true">Oct to Dec</button>
+        <button class="btn" data-n="other" aria-pressed="false">Rest of year</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="label">Saw an animal? Tap once. Passengers only.</div>
+      <div class="row" id="animals" style="margin-bottom:10px">
+        <button class="btn" data-a="deer" aria-pressed="true">Deer</button>
+        <button class="btn" data-a="bear" aria-pressed="false">Bear</button>
+        <button class="btn" data-a="geese" aria-pressed="false">Geese</button>
+        <button class="btn" data-a="animal" aria-pressed="false">Other</button>
+      </div>
+      <div class="reps">
+        <button class="rep live" id="repLive">Live animal<small>On or near the road</small></button>
+        <button class="rep dead" id="repDead">Dead animal<small>In lane or on shoulder</small></button>
+      </div>
+    </div>
+
+    <section class="drone" aria-label="Simulated drone camera">
+      <h2>Drone camera (simulated)</h2>
+      <canvas id="dview" width="480" height="300" role="img" aria-label="Simulated thermal picture from the drone"></canvas>
+      <p class="dcap" id="dcap">Warm things glow bright. The SI deer finder puts a box and a name on each warm shape.</p>
+      <div class="row">
+        <button class="btn" id="dNew">New drone picture</button>
+        <button class="btn" id="dTest">Test on 100 pictures</button>
+      </div>
+      <p class="dres" id="dres">The computer makes these pictures. No real drone is flying yet.</p>
+    </section>
+
+    <div>
+      <h2>Reports on this route</h2>
+      <ul id="list"></ul>
+      <p class="note" id="zoneNote"></p>
+    </div>
+
+    <div class="row">
+      <button class="btn" id="tUnits">Units: US</button>
+      <button class="btn" id="tSound" aria-pressed="true">Sound on</button>
+      <button class="btn" id="tVoice" aria-pressed="true">Voice on</button>
+    </div>
+    <p class="note">Who gets alerts: only people who turned DeerDash alerts on and are driving a car or truck on the road. Walkers, cyclists, homes and buildings nearby never get them. Reports are shared only with DeerDash drivers heading toward the spot on that road, never by distance from a house. Alert order: live deer on the road and dead deer in the lane first, then dead deer on the shoulder and deer zones. Warns 10 to 15 seconds ahead depending on weather (2 seconds more for a live deer or a dead deer in the lane), never closer than about 250 feet (75 meters), and only when the estimated chance is at least 20%. Stopping distances and chances are estimates, not guarantees. Route, deer and reports are sample data. Keys: Space start, L live, D dead, Y and N to answer.</p>
+  </aside>
+</div>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Where is the dead animal?">
+  <h2 id="sheetTitle">Where is the dead deer?</h2>
+  <div class="reps">
+    <button class="rep live" id="inLane">In the lane</button>
+    <button class="rep dead" id="onShoulder">On the shoulder</button>
+  </div>
+  <button class="btn" id="sheetCancel" style="width:100%;margin-top:10px">Cancel</button>
+</div>
+<div class="sheet" id="ask" hidden role="dialog" aria-label="Is it still there?">
+  <h2 id="askTitle">Is the dead deer still there?</h2>
+  <div class="reps">
+    <button class="rep yes" id="askYes">Yes</button>
+    <button class="rep no" id="askNo">No</button>
+  </div>
+  <p class="note" style="margin-top:8px">A passenger can answer, or skip it. This closes by itself in 10 seconds.</p>
+</div>
+<div class="toast" id="toast" hidden><span id="toastMsg"></span><button id="toastUndo">Undo</button></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const MPH = 0.44704;
+/* A long 8 km (5 mile) loop, so hazards are spread out and alerts don't come too often. */
+const ROUTE = 8000;
+const START = 1120;
+const SEGS = [
+  {a:0, b:2700, limit:45, name:'County Route 517', owner:'county'},
+  {a:2700, b:5000, limit:35, name:'Main Street', owner:'town'},
+  {a:5000, b:8000, limit:55, name:'State Route 24', owner:'state'}
+];
+const OWN = {
+  state:'NJDOT removes it: call 1-800-POTHOLE (1-800-768-4653)',
+  county:'The county road department removes it',
+  town:'Town public works removes it'
+};
+const OFFSET = {safe:0, speed:10, fast:25};
+const TRAVEL = {car:{name:'car or truck', mph:null}, walk:{name:'walking', mph:3}, bike:{name:'bike', mph:12}, home:{name:'at home', mph:0}};
+
+/* Weather: seconds of warning, reaction time (s), braking (m/s2). Estimates for a typical car. */
+const WEATHER = {
+  clear:{name:'clear, dry road', on:'on a dry road', short:'clear', lead:10, react:1.5, decel:7},
+  rain:{name:'wet road', on:'on a wet road', short:'rain', lead:12, react:1.5, decel:4.5},
+  fog:{name:'fog', on:'in fog', short:'fog', lead:13, react:2.0, decel:6},
+  snow:{name:'snow or ice', on:'in snow or ice', short:'snow', lead:15, react:1.5, decel:2.5}
+};
+/* Alert types. Rank 3 = a deer on or in the road: shown first, warned 2 s earlier, red. */
+const CLASS = {
+  live:{rank:3, extra:2, tag:'Live deer', color:'high', title:c => `Live ${c.animal} on road`, sub:'Animal on or near the road right now.'},
+  deadLane:{rank:3, extra:2, tag:'Dead deer in lane', color:'high', title:c => `Dead ${c.animal} in lane`, sub:'Blocking your lane. Slow down and steer around safely.'},
+  deadShoulder:{rank:1, extra:0, tag:'Dead deer on shoulder', color:'caution', title:c => `Dead ${c.animal} on shoulder`, sub:'Off the lane. Deer cross near here.'},
+  zone:{rank:1, extra:0, tag:'Deer zone', color:'caution', title:() => 'Deer zone ahead', sub:'Deer often cross here. Watch the road edges.'}
+};
+const cls = c => c.kind === 'live' ? 'live' : c.kind === 'dead' ? (c.where === 'lane' ? 'deadLane' : 'deadShoulder') : 'zone';
+const TOD = {day:0.4, dusk:1, night:0.85};
+const SEASON = {rut:1, other:0.6};
+const ALERT_AT = 0.2, MIN_WARN = 75, BUFFER_S = 2, LIVE_MIN = 20, LOOKAHEAD = 700;
+
+/* Pure decision: distance d (m), speed mps, mph, limit, weather, chance p, alert type k. */
+function decide({d, mps, mph, limit, weather, p, k = 'zone'}) {
+  const w = WEATHER[weather];
+  const stop = mps * w.react + mps * mps / (2 * w.decel);
+  const lead = w.lead + CLASS[k].extra;
+  const warn = Math.max(MIN_WARN, mps * lead, stop + mps * BUFFER_S);
+  const vs = w.decel * (-w.react + Math.sqrt(w.react * w.react + 2 * (0.8 * Math.max(d, 0)) / w.decel));
+  const safeMph = Math.max(5, Math.min(limit, Math.floor(vs / MPH / 5) * 5));
+  let level = 0;
+  if (mps > 0 && d > 0 && d <= warn && p >= ALERT_AT) level = stop > d ? 3 : (mph > limit + 0.5 || mph > safeMph + 2) ? 2 : 1;
+  return {stop, warn, lead, safeMph, level, secs: mps > 0 ? d / mps : Infinity};
+}
+function chance(c, now, tod, season) {
+  if (c.kind === 'zone') return c.risk * TOD[tod] * SEASON[season];
+  if (c.kind === 'dead') return c.where === 'lane' ? 0.9 : 0.35;
+  const fresh = Math.max(0, Math.min(1, 1 - (now - c.t) / (LIVE_MIN * 60e3)));
+  const base = c.src === 'sensor' ? 0.9 : Math.max(0.1, Math.min(0.9, 0.5 + 0.1 * Math.min(c.yes - 1, 3) - 0.15 * c.no));
+  return base * (0.4 + 0.6 * fresh);
+}
+/* Only a phone whose owner switched alerts on, travelling by car or truck, gets alerts. */
+const eligible = s => s.enabled && s.travel === 'car';
+
+const NOW = Date.now();
+let items = [
+  {id:1, kind:'zone', at:1500, animal:'deer', risk:0.40},
+  {id:2, kind:'zone', at:3900, animal:'deer', risk:0.30},
+  {id:3, kind:'zone', at:6400, animal:'deer', risk:0.50},
+  {id:4, kind:'live', at:5500, animal:'deer', yes:2, no:0, t:NOW - 5*60e3},
+  {id:5, kind:'dead', at:7300, animal:'deer', where:'shoulder', yes:1, no:0, t:NOW - 50*60e3},
+  {id:6, kind:'dead', at:2450, animal:'deer', where:'lane', yes:1, no:0, t:NOW - 10*60e3}
+];
+let nextId = 7;
+const month = new Date().getMonth();
+const st = {pos:START, mph:45, mode:'safe', playing:false, frozen:false, units:'us', sound:true, voice:true, animal:'deer',
+  weather:'clear', tod:'dusk', season: month >= 9 ? 'rut' : 'other', enabled:true, travel:'car', spawn:true,
+  alerted:{}, dismissed:{}, rolled:{}, asked:{}, cur:null, clock:0, state:'', seed:12345, fx:0};
+const SAVE_KEY = 'deerdash-si';
+try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); ['units','sound','voice','enabled'].forEach(k => { if (k in s) st[k] = s[k]; }); if (st.units !== 'metric') st.units = 'us'; } catch (e) {}
+const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({units:st.units, sound:st.sound, voice:st.voice, enabled:st.enabled})); } catch (e) {} };
+const log = [];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rng = () => (st.seed = st.seed * 16807 % 2147483647) / 2147483647;
+
+const road = $('road');
+const L = road.getTotalLength();
+const wrap = m => ((m % ROUTE) + ROUTE) % ROUTE;
+const P = m => road.getPointAtLength(wrap(m) / ROUTE * L);
+const normal = m => { const a = P(m - 4), b = P(m + 4); const dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1; return {x:-dy/n, y:dx/n}; };
+const near = (m, side, dist) => { const p = P(m), n = normal(m); return {x:p.x + n.x*side*dist, y:p.y + n.y*side*dist}; };
+const segAt = m => SEGS.find(s => wrap(m) >= s.a && wrap(m) < s.b) || SEGS[0];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const setText = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
+const show = (id, on) => $(id).toggleAttribute('hidden', !on);
+
+let seed = 7;
+const srnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const houses = [];
+{
+  let g = '';
+  const woods = [[300,1],[1000,-1],[1500,1],[1750,-1],[3900,1],[4150,-1],[6250,1],[6600,-1],[7600,1]];
+  const field = near(6400, -1, 110);
+  g += `<rect x="${field.x - 110}" y="${field.y - 60}" width="220" height="120" rx="10" fill="url(#rows)" transform="rotate(-20 ${field.x} ${field.y})"/>`;
+  for (let i = 0, m = 2900; m < 4850; i++, m += 283) {
+    const side = i % 2 ? -1 : 1, h = near(m, side, 58);
+    houses.push({m, x:h.x, y:h.y});
+    g += `<rect x="${h.x - 14}" y="${h.y - 12}" width="28" height="24" rx="3" fill="#59616a"/><path d="M${h.x - 17} ${h.y - 10}L${h.x} ${h.y - 24}L${h.x + 17} ${h.y - 10}Z" fill="#7a5545"/><rect class="win" x="${h.x - 4}" y="${h.y - 2}" width="8" height="8" fill="#ffd77a" opacity=".85"/>`;
+  }
+  woods.forEach(([m, side]) => {
+    const c = near(m, side, 95);
+    for (let i = 0; i < 24; i++) {
+      const a = srnd() * Math.PI * 2, r = Math.sqrt(srnd()) * 70, x = c.x + Math.cos(a) * r, y = c.y + Math.sin(a) * r * .8, s = 10 + srnd() * 9;
+      g += `<circle cx="${x + 3}" cy="${y + 4}" r="${s}" fill="#0f1712"/><circle cx="${x}" cy="${y}" r="${s}" fill="${srnd() > .5 ? '#24432f' : '#1e3a29'}"/><circle cx="${x - s*.3}" cy="${y - s*.3}" r="${s*.45}" fill="#2f5a3d"/>`;
+    }
+  });
+  $('scenery').innerHTML = g;
+  const d = road.getAttribute('d');
+  $('stretches').innerHTML = items.filter(c => c.kind === 'zone').map(c => `<path d="${d}" fill="none" stroke="#ff8a3d" stroke-opacity=".35" stroke-width="28" stroke-dasharray="0 ${wrap(c.at - 200) / ROUTE * L} ${400 / ROUTE * L} ${L + 10}"/>`).join('');
+}
+
+function drawLabels() {
+  $('labels').innerHTML = SEGS.map((s, i) => {
+    const mid = near((s.a + s.b) / 2, i === 1 ? 1 : -1, 46), sg = near(s.a + 40, 1, 34);
+    return `<text x="${mid.x}" y="${mid.y}" text-anchor="middle">${esc(s.name)}</text>` +
+      `<g transform="translate(${sg.x} ${sg.y})"><rect x="-15" y="-17" width="30" height="32" rx="3" fill="#fff" stroke="#111" stroke-width="2"/><text y="6" text-anchor="middle" style="fill:#111;stroke:none;font-weight:800;font-size:14px">${spd(s.limit)}</text></g>`;
+  }).join('');
+}
+
+/* Where a crossing deer is drawn: it walks across the road over its crossing time. */
+const deerPoint = c => {
+  if (!c.sim) return P(c.at);
+  const f = Math.max(0, Math.min(1, (st.clock - c.start) / c.dur)), n = normal(c.at), p = P(c.at), o = (f * 2 - 1) * 60 * c.side;
+  return {x: p.x + n.x * o, y: p.y + n.y * o};
+};
+function drawMarks() {
+  $('marks').innerHTML = items.map(c => {
+    const k = cls(c);
+    if (k === 'zone') { const p = P(c.at); return `<g transform="translate(${p.x} ${p.y})"><rect x="-11" y="-11" width="22" height="22" rx="3" transform="rotate(45)" fill="#ffc72c" stroke="#1a1400" stroke-width="2.5"/></g>`; }
+    if (k === 'live') { const p = deerPoint(c); return `<g data-deer="${c.id}" transform="translate(${p.x} ${p.y})"><circle class="ring" r="12" fill="none" stroke="#ff1a1a" stroke-width="3"/><circle r="12" fill="#ff1a1a" stroke="#fff" stroke-width="3"/><path d="M-6 2Q-2 -3 4 -2L6 -6M-5 2V7M4 0V7" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></g>`; }
+    if (k === 'deadLane') { const p = P(c.at); return `<g transform="translate(${p.x} ${p.y})"><circle r="12" fill="#8a929a" stroke="#ff1a1a" stroke-width="4"/><path d="M-5 -5L5 5M5 -5L-5 5" stroke="#111" stroke-width="2.5" stroke-linecap="round"/></g>`; }
+    const p = near(c.at, 1, 22); return `<g transform="translate(${p.x} ${p.y})"><circle r="10" fill="#8a929a" stroke="#fff" stroke-width="2.5"/><path d="M-4 -4L4 4M4 -4L-4 4" stroke="#111" stroke-width="2" stroke-linecap="round"/></g>`;
+  }).join('');
+}
+const moveDeer = () => items.forEach(c => { if (c.sim) { const g = $('marks').querySelector(`[data-deer="${c.id}"]`); if (g) { const p = deerPoint(c); g.setAttribute('transform', `translate(${p.x} ${p.y})`); } } });
+
+/* Units: US shows mph, feet and miles; metric shows km/h, meters and kilometers. Inside, the app works in meters and mph. */
+const FT = 3.28084, MI = 1609.344, KMH = 1.609344;
+const metric = () => st.units === 'metric';
+const fmt = m => {
+  if (!metric()) { const f = m * FT; return f < 1000 ? `${Math.max(10, Math.round(f / 10) * 10)} ft` : `${(m / MI).toFixed(1)} mi`; }
+  return m < 1000 ? `${Math.max(5, Math.round(m / 5) * 5)} m` : `${(m / 1000).toFixed(1)} km`;
+};
+const spoken = m => {
+  if (!metric()) { const f = m * FT; return f < 1000 ? `${Math.max(10, Math.round(f / 10) * 10)} feet` : `${(m / MI).toFixed(1)} miles`; }
+  return m < 1000 ? `${Math.round(m / 10) * 10} meters` : `${(m / 1000).toFixed(1)} kilometers`;
+};
+const spd = mph => String(Math.round(metric() ? mph * KMH : mph));
+const spdUnit = () => metric() ? 'km/h' : 'mph';
+const what = c => CLASS[cls(c)].title(c);
+const aheadDist = c => { let d = c.at - st.pos; if (d < 0) d += ROUTE; return d; };
+const pct = p => `${Math.round(p * 100)}%`;
+const band = p => p >= 0.6 ? 'high' : p >= ALERT_AT ? 'medium' : 'low';
+
+/* Every hazard ahead is checked. Live deer and dead deer in the lane come first, then the most urgent. */
+function evaluate(mps, limit) {
+  const now = Date.now();
+  const all = items.filter(c => !st.dismissed[c.id]).map(c => ({c, d: aheadDist(c), k: cls(c)})).filter(e => e.d > 1)
+    .map(e => { const p = chance(e.c, now, st.tod, st.season); return {...e, p, rank: CLASS[e.k].rank, r: decide({d: e.d, mps, mph: st.mph, limit, weather: st.weather, p, k: e.k})}; })
+    .sort((a, b) => a.d - b.d);
+  const active = all.filter(e => e.r.level > 0).sort((a, b) => b.rank - a.rank || b.r.level - a.r.level || a.d - b.d);
+  const maxLevel = active.reduce((m, e) => Math.max(m, e.r.level), 0);
+  const safeMph = active.filter(e => e.d > 20).reduce((m, e) => Math.min(m, e.r.safeMph), limit);
+  return {all, active, shown: active[0] || null, nearest: all[0] || null, maxLevel, safeMph};
+}
+
+let ac = null;
+const audio = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume().catch(() => {}); };
+function tone(seq, kind) {
+  log.push({t: st.clock, type:'sound', kind});
+  if (!st.sound || !ac) return;
+  let t = ac.currentTime;
+  seq.forEach(([f, d, w]) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = f; o.type = w || 'square';
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02); t += d + 0.04;
+  });
+}
+/* Each alert type has its own sound: a fast siren for a live deer, a horn for a dead deer in the lane, a chime for cautions. */
+const SOUND = {
+  live:[[1300,.08],[650,.08],[1300,.08],[650,.08],[1300,.08],[650,.08]],
+  deadLane:[[440,.22],[330,.22],[440,.22],[330,.3]],
+  caution:[[880,.2,'sine'],[1175,.3,'sine']],
+  urgent:[[1400,.07],[600,.07],[1400,.07],[600,.07],[1400,.07],[600,.07],[1400,.07]]
+};
+const soundFor = (k, level) => level === 3 ? SOUND.urgent : k === 'live' ? SOUND.live : k === 'deadLane' ? SOUND.deadLane : SOUND.caution;
+/* Pick the most natural English voice this device has (the "Natural", "Neural" and online voices sound most human). */
+let VOICE = null;
+const GOOD_VOICES = [/natural/i, /neural/i, /google us english/i, /online/i, /samantha/i, /\bava\b/i, /allison/i, /aria/i, /jenny/i, /zoe/i, /google uk english female/i, /karen/i, /daniel/i];
+function pickVoice() {
+  try {
+    const vs = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang));
+    let best = null, score = -99;
+    vs.forEach(v => {
+      let sc = 0;
+      GOOD_VOICES.forEach((re, i) => { if (re.test(v.name)) sc = Math.max(sc, 30 - i); });
+      if (/en[-_]US/i.test(v.lang)) sc += 2;
+      if (/compact|espeak|robot/i.test(v.name)) sc -= 20;
+      if (sc > score) { score = sc; best = v; }
+    });
+    VOICE = best;
+  } catch (e) {}
+}
+if ('speechSynthesis' in window) { pickVoice(); try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch (e) {} }
+const article = w => /^[aeiou]/i.test(w) ? 'an' : 'a';
+/* Short, friendly sentences, like a calm passenger would say them. */
+function phrase(k, c, dist, safe, level) {
+  const a = c.animal, an = `${article(a)} ${a}`;
+  let msg;
+  if (k === 'live') msg = `Careful, ${an} is on the road about ${dist} ahead. Let's slow down to ${safe}.`;
+  else if (k === 'deadLane') msg = `Careful, there's a dead ${a} in your lane about ${dist} ahead. Let's slow down to ${safe}.`;
+  else if (k === 'deadShoulder') msg = `Heads up, there's a dead ${a} on the side of the road, ${dist} ahead.`;
+  else msg = `Heads up, ${a} zone coming up in about ${dist}. A safe speed here is ${safe}.`;
+  return level === 3 ? `Please slow down now. ${msg}` : msg;
+}
+function say(text) {
+  log.push({t: st.clock, type:'voice', text});
+  if (!st.voice || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    if (!VOICE) pickVoice();
+    const u = new SpeechSynthesisUtterance(text);
+    if (VOICE) { u.voice = VOICE; u.lang = VOICE.lang; } else u.lang = 'en-US';
+    u.rate = 0.95; u.pitch = 1.05; u.volume = 1;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+const ICONS = ['iClear', 'iZone', 'iLive', 'iDead', 'iOff'];
+const setIcon = id => ICONS.forEach(x => show(x, x === id));
+
+/* Simulated deer: as the car nears a deer zone, a deer may cross, more often at dusk, at night and in the rut. */
+function spawnDeer() {
+  if (!st.spawn) return;
+  items.filter(c => c.kind === 'zone').forEach(z => {
+    const d = aheadDist(z);
+    if (d <= LOOKAHEAD && d > LOOKAHEAD - 200 && !st.rolled[z.id]) {
+      st.rolled[z.id] = true;
+      const p = chance(z, Date.now(), st.tod, st.season);
+      if (rng() < p) {
+        const shot = droneShot(true, rng, `Drone over deer zone ${z.id}`);
+        if (shot.found) {
+          const c = {id: nextId++, kind:'live', src:'sensor', sim:true, conf: shot.sure, animal:'deer', at: wrap(z.at + (rng() * 120 - 60)), yes:0, no:0, t: Date.now(), start: st.clock, dur: 18 + rng() * 10, side: rng() < .5 ? 1 : -1};
+          items.push(c); log.push({t: st.clock, type:'spawn', zone: z.id, id: c.id}); renderList();
+        } else log.push({t: st.clock, type:'drone-miss', zone: z.id});
+      }
+    }
+  });
+  const before = items.length;
+  items = items.filter(c => !c.sim || st.clock - c.start < c.dur);
+  if (items.length !== before) renderList();
+}
+
+
+/* Simulated drone camera: the computer makes thermal pictures, and a simple SI deer finder
+   decides which warm shapes are deer from how warm, how long and how tall they look. */
+const SHAPES = {
+  deer:{len:[1.6,.2], ht:[1.0,.12], heat:[.72,.08], name:'Deer'},
+  person:{len:[.5,.1], ht:[1.7,.12], heat:[.8,.06], name:'Person'},
+  dog:{len:[.9,.25], ht:[.6,.12], heat:[.75,.08], name:'Dog'},
+  car:{len:[4.3,.4], ht:[1.5,.1], heat:[.9,.05], name:'Car'},
+  rock:{len:[.9,.4], ht:[.5,.2], heat:[.45,.12], name:'Warm rock'}
+};
+const gauss = (r, m, sd) => { const u = Math.max(1e-9, r()), v = r(); return m + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+function makeShape(type, r) {
+  const t = SHAPES[type];
+  const o = {type, len: Math.max(.2, gauss(r, ...t.len)), ht: Math.max(.2, gauss(r, ...t.ht)), heat: Math.min(1, Math.max(.2, gauss(r, ...t.heat)))};
+  o.mLen = o.len * (1 + gauss(r, 0, .12)); o.mHt = o.ht * (1 + gauss(r, 0, .12)); o.mHeat = o.heat + gauss(r, 0, .06);
+  return o;
+}
+/* The deer finder's rules: warm but not hot, about deer length, about deer height, longer than tall.
+   Version 1 was too strict and missed deer; version 2 widens the ranges. */
+const RULES = {
+  v1:{heat:[.55,.9], len:[1.1,2.3], ht:[.7,1.35], aspect:[1.2,2.4]},
+  v2:{heat:[.5,.95], len:[1.05,2.6], ht:[.62,1.5], aspect:[1.05,2.9]}
+};
+function findDeer(o, v = 'v2') {
+  const R = RULES[v], a = o.mLen / o.mHt, inr = (x, [lo, hi]) => x >= lo && x <= hi;
+  const yes = inr(o.mHeat, R.heat) && inr(o.mLen, R.len) && inr(o.mHt, R.ht) && inr(a, R.aspect);
+  const close = 1 - Math.min(1, (Math.abs(o.mHeat - .72) / .2 + Math.abs(o.mLen - 1.6) / .7 + Math.abs(o.mHt - 1) / .4) / 3);
+  return {yes, sure: yes ? .6 + .39 * close : 0};
+}
+function makePicture(r, wantDeer) {
+  const others = ['person', 'dog', 'dog', 'car', 'rock', 'rock'];
+  const list = wantDeer ? ['deer'] : [];
+  const n = Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) list.push(others[Math.floor(r() * others.length)]);
+  return list.map(t => makeShape(t, r));
+}
+/* The finder also names every warm shape it does not call a deer: a person, an animal, a vehicle or an object. */
+const LABELS = {deer:'Deer', person:'Person', animal:'Animal', vehicle:'Vehicle', object:'Object'};
+const TRUTH = {deer:'deer', person:'person', dog:'animal', car:'vehicle', rock:'object'};
+function classify(o, v = 'v2') {
+  const f = findDeer(o, v);
+  if (f.yes) return {kind:'deer', sure:f.sure};
+  const a = o.mLen / o.mHt;
+  if (a < .7 && o.mHt > 1.2) return {kind:'person', sure:.8};
+  if (o.mLen > 2.8) return {kind:'vehicle', sure:.85};
+  if (o.mHeat >= .58) return {kind:'animal', sure:.7};
+  return {kind:'object', sure:.6};
+}
+
+/* Thermal picture. Step 1: paint a "temperature map" in grey (brighter = warmer).
+   Step 2: add sensor noise and a soft blur, then colour it with an ironbow heat palette, like a real thermal camera. */
+const TW = 480, TH = 300;
+const IRON = (() => {
+  const stops = [[0,[0,0,10]],[.18,[32,0,92]],[.36,[120,0,150]],[.52,[200,30,110]],[.66,[240,90,20]],[.8,[252,170,0]],[.92,[255,230,90]],[1,[255,255,245]]];
+  const lut = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255; let k = 0; while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
+    const [t0, c0] = stops[k], [t1, c1] = stops[k + 1], u = (t - t0) / (t1 - t0);
+    for (let j = 0; j < 3; j++) lut[i * 3 + j] = c0[j] + (c1[j] - c0[j]) * u;
+  }
+  return lut;
+})();
+const grey = v => { const g = Math.round(Math.max(0, Math.min(1, v)) * 255); return `rgb(${g},${g},${g})`; };
+const blob = (c, x, y, rx, ry, v, rot = 0) => { c.fillStyle = grey(v); c.beginPath(); c.ellipse(x, y, Math.max(.5, rx), Math.max(.5, ry), rot, 0, Math.PI * 2); c.fill(); };
+const limb = (c, x1, y1, x2, y2, w, v) => { c.strokeStyle = grey(v); c.lineWidth = Math.max(1, w); c.lineCap = 'round'; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+
+function paintGround(c, r) {
+  c.fillStyle = grey(.22); c.fillRect(0, 0, TW, TH);
+  for (let i = 0; i < 260; i++) blob(c, r() * TW, r() * TH, 2 + r() * 6, 1 + r() * 3, .19 + r() * .07);
+  /* tree line at the top: leaves are cooler than the ground, trunks a little warmer */
+  for (let i = 0; i < 70; i++) { const x = r() * TW, y = 4 + r() * 62; blob(c, x, y, 10 + r() * 22, 8 + r() * 14, .1 + r() * .08); }
+  for (let i = 0; i < 30; i++) blob(c, r() * TW, 70 + r() * 30, 6 + r() * 14, 3 + r() * 5, .16 + r() * .05);
+  /* the road keeps the day's heat, so it is warmer than the grass */
+  c.fillStyle = grey(.4); c.beginPath(); c.moveTo(0, 222); c.lineTo(TW, 196); c.lineTo(TW, 258); c.lineTo(0, 292); c.closePath(); c.fill();
+  c.strokeStyle = grey(.33); c.lineWidth = 2; c.setLineDash([16, 14]); c.beginPath(); c.moveTo(0, 257); c.lineTo(TW, 227); c.stroke(); c.setLineDash([]);
+  for (let i = 0; i < 40; i++) blob(c, r() * TW, 200 + r() * 90, 3 + r() * 8, 1 + r() * 2, .36 + r() * .06);
+}
+function paintShape(c, o, x, ground, S, flip, r) {
+  const L = o.len * S, H = o.ht * S, h = o.heat, f = flip ? -1 : 1;
+  if (o.type === 'deer' || o.type === 'dog') {
+    const deer = o.type === 'deer', bodyY = ground - H * (deer ? .72 : .62), legTop = bodyY + H * .12;
+    [-.32, -.2, .22, .34].forEach((p, i) => limb(c, x + p * L * f, legTop, x + (p + (i % 2 ? .03 : -.03)) * L * f, ground, Math.max(2, L * (deer ? .055 : .08)), h - .1));
+    blob(c, x, bodyY, L * .42, H * (deer ? .2 : .25), h);
+    blob(c, x, bodyY + H * .05, L * .3, H * .12, h + .05);
+    const nx = x + L * .38 * f, hx = x + L * (deer ? .5 : .5) * f, hy = deer ? ground - H * 1.18 : bodyY - H * .22;
+    limb(c, nx, bodyY - H * .05, hx, hy + H * .06, L * (deer ? .13 : .16), h);
+    blob(c, hx + L * .06 * f, hy, L * .1, H * .08, h + .08, flip ? -.4 : .4);
+    blob(c, hx + L * .13 * f, hy + H * .02, L * .03, L * .03, h + .14);
+    if (deer) { limb(c, hx - L * .02 * f, hy - H * .05, hx - L * .05 * f, hy - H * .16, 2.5, h - .02); limb(c, hx + L * .03 * f, hy - H * .05, hx + L * .02 * f, hy - H * .17, 2.5, h - .02); }
+    else { blob(c, hx, hy - H * .1, L * .03, H * .07, h - .03); limb(c, x - L * .42 * f, bodyY, x - L * .55 * f, bodyY - H * .15, 2, h - .08); }
+    if (deer) blob(c, x - L * .42 * f, bodyY - H * .05, L * .04, H * .05, h - .05);
+    return {top: deer ? hy - H * .18 : hy - H * .2, w: L * 1.15};
+  }
+  if (o.type === 'person') {
+    const W = L, top = ground - H;
+    limb(c, x - W * .18, ground - H * .47, x - W * .2, ground, W * .28, h - .08);
+    limb(c, x + W * .18, ground - H * .47, x + W * .2, ground, W * .28, h - .08);
+    c.fillStyle = grey(h); c.beginPath(); c.roundRect(x - W * .45, top + H * .17, W * .9, H * .38, W * .2); c.fill();
+    limb(c, x - W * .5, top + H * .2, x - W * .62, top + H * .52, W * .17, h - .05);
+    limb(c, x + W * .5, top + H * .2, x + W * .62, top + H * .52, W * .17, h - .05);
+    blob(c, x, top + H * .08, W * .3, H * .08, h + .1);
+    return {top, w: W * 1.6};
+  }
+  if (o.type === 'car') {
+    const top = ground - H, body = ground - H * .55;
+    c.fillStyle = grey(.33); c.beginPath(); c.roundRect(x - L / 2, body, L, H * .42, 6); c.fill();
+    c.fillStyle = grey(.24); c.beginPath(); c.moveTo(x - L * .3, body); c.lineTo(x - L * .18, top); c.lineTo(x + L * .2, top); c.lineTo(x + L * .3, body); c.closePath(); c.fill();
+    c.fillStyle = grey(.14); c.fillRect(x - L * .16, top + H * .06, L * .15, H * .3); c.fillRect(x + L * .03, top + H * .06, L * .15, H * .3);
+    const hood = x + L * .38 * f; blob(c, hood, body + H * .15, L * .14, H * .12, h); blob(c, hood, body + H * .17, L * .07, H * .07, Math.min(1, h + .08));
+    [-.3, .3].forEach(p => { blob(c, x + p * L, ground - H * .08, H * .16, H * .16, .62); blob(c, x + p * L, ground - H * .08, H * .07, H * .07, .45); });
+    blob(c, x - L * .5 * f, body + H * .3, L * .05, H * .05, .8);
+    return {top, w: L * 1.05};
+  }
+  /* a sun-warmed rock: an uneven blob that is warm all over, with no head or legs */
+  c.fillStyle = grey(h); c.beginPath();
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = .75 + r() * .3; c.lineTo(x + Math.cos(a) * L / 2 * rr, ground - H / 2 + Math.sin(a) * H / 2 * rr); }
+  c.closePath(); c.fill();
+  return {top: ground - H * 1.05, w: L * 1.05};
+}
+let lastShot = null;
+function drawPicture(objs, seedNum) {
+  let rs = seedNum; const r = () => (rs = rs * 16807 % 2147483647) / 2147483647;
+  const cv = $('dview'), off = document.createElement('canvas'); off.width = TW; off.height = TH;
+  const c = off.getContext('2d');
+  paintGround(c, r);
+  const n = objs.length, boxes = [];
+  objs.forEach((o, i) => {
+    const x = TW * (i + .5) / n + (r() - .5) * 30, ground = 165 + r() * 100, S = 36 + (ground - 165) * .2;
+    const span = o.len * S / 2 + 8, cx = Math.max(span, Math.min(TW - span, x));
+    const b = paintShape(c, o, cx, ground, S, r() < .5, r);
+    boxes.push({x: cx - b.w / 2 - 4, y: b.top - 4, w: b.w + 8, h: ground - b.top + 6, o});
+  });
+  /* sensor look: soft blur, fine noise, a little vignetting, then the heat palette */
+  const img = c.getImageData(0, 0, TW, TH), d = img.data, t = new Float32Array(TW * TH), u = new Float32Array(TW * TH);
+  for (let i = 0; i < TW * TH; i++) t[i] = d[i * 4] / 255;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const i = y * TW + x; u[i] = (t[i] * 2 + t[i - (x > 0)] + t[i + (x < TW - 1)]) / 4; }
+    for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const i = y * TW + x; t[i] = (u[i] * 2 + u[i - (y > 0) * TW] + u[i + (y < TH - 1) * TW]) / 4; }
+  }
+  const sorted = Float32Array.from(t).sort(), lo = sorted[Math.floor(sorted.length * .01)], hi = Math.max(sorted[Math.floor(sorted.length * .999)], lo + .4);
+  const col = new Float32Array(TW); for (let x = 0; x < TW; x++) col[x] = (r() - .5) * .012;
+  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
+    const i = y * TW + x, dx = x / TW - .5, dy = y / TH - .5;
+    let v = (t[i] - lo) / (hi - lo) + (r() + r() + r() - 1.5) * .025 + col[x];
+    v = v * (1 - .25 * (dx * dx + dy * dy));
+    const k = Math.max(0, Math.min(255, Math.round(v * 255))) * 3;
+    d[i * 4] = IRON[k]; d[i * 4 + 1] = IRON[k + 1]; d[i * 4 + 2] = IRON[k + 2]; d[i * 4 + 3] = 255;
+  }
+  const g = cv.getContext('2d');
+  g.putImageData(img, 0, 0);
+  /* camera overlay: crosshair, heat scale, labels */
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(TW / 2 - 12, TH / 2); g.lineTo(TW / 2 - 4, TH / 2); g.moveTo(TW / 2 + 4, TH / 2); g.lineTo(TW / 2 + 12, TH / 2);
+  g.moveTo(TW / 2, TH / 2 - 12); g.lineTo(TW / 2, TH / 2 - 4); g.moveTo(TW / 2, TH / 2 + 4); g.lineTo(TW / 2, TH / 2 + 12); g.stroke();
+  const bx0 = TW - 150, by0 = 10;
+  for (let x = 0; x < 90; x++) { const k = Math.round(x / 89 * 255) * 3; g.fillStyle = `rgb(${IRON[k]},${IRON[k + 1]},${IRON[k + 2]})`; g.fillRect(bx0 + x, by0, 1, 8); }
+  g.font = '700 12px ui-monospace,Menlo,Consolas,monospace'; g.textBaseline = 'alphabetic';
+  const tag = (txt, x, y, color) => { g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(txt, x, y); g.fillStyle = color; g.fillText(txt, x, y); };
+  /* the scale shows the warmest and coolest temperature in this picture (grey 0 = 25 °F, grey 1 = 110 °F) */
+  const temp = v => { const fdeg = 25 + v * 85; return metric() ? `${Math.round((fdeg - 32) * 5 / 9)}°C` : `${Math.round(fdeg)}°F`; };
+  const hot = temp(hi), cold = temp(lo);
+  tag(cold, bx0 - g.measureText(cold).width - 5, by0 + 9, '#fff'); tag(hot, bx0 + 95, by0 + 9, '#fff');
+  tag('THERMAL  SIMULATED', 8, 18, '#fff');
+  tag(metric() ? 'ALT 37 m' : 'ALT 120 ft', 8, TH - 8, '#fff');
+  boxes.forEach(b => {
+    const k = b.o.found.kind, isDeer = k === 'deer', color = isDeer ? '#39ff14' : '#ffffff';
+    g.strokeStyle = color; g.lineWidth = isDeer ? 2.5 : 1.5; g.setLineDash(isDeer ? [] : [5, 4]);
+    g.strokeRect(b.x, b.y, b.w, b.h); g.setLineDash([]);
+    const label = isDeer ? `Deer ${Math.round(b.o.found.sure * 100)}%` : LABELS[k];
+    const lx = Math.max(4, Math.min(TW - g.measureText(label).width - 26, b.x)), ly = b.y > 34 ? b.y - 5 : b.y + b.h + 14;
+    tag(label, lx, ly, color);
+  });
+  lastShot = {objs, seedNum};
+  cv.setAttribute('aria-label', `Simulated thermal picture. The SI finder sees: ${objs.map(o => o.found.kind === 'object' ? 'an object' : `a ${LABELS[o.found.kind].toLowerCase()}`).join(', ') || 'nothing warm'}.`);
+}
+const droneRedraw = () => { if (lastShot) drawPicture(lastShot.objs, lastShot.seedNum); };
+let dseed = 4242;
+const drng = () => (dseed = dseed * 16807 % 2147483647) / 2147483647;
+let picSeed = 9001;
+function droneShot(wantDeer, r, where) {
+  const objs = makePicture(r, wantDeer);
+  objs.forEach(o => { o.found = classify(o); });
+  picSeed = picSeed * 48271 % 2147483647;
+  drawPicture(objs, picSeed);
+  const deerFound = objs.some(o => o.type === 'deer' && o.found.kind === 'deer');
+  const sure = Math.max(0, ...objs.filter(o => o.type === 'deer' && o.found.kind === 'deer').map(o => o.found.sure));
+  const names = objs.map(o => o.found.kind === 'object' ? 'an object' : `a ${LABELS[o.found.kind].toLowerCase()}`);
+  setText('dcap', `${where}: SI sees ${names.length ? names.join(', ') : 'nothing warm'}.${wantDeer && !deerFound ? ' It missed the deer!' : ''}`);
+  return {found: deerFound, sure, objs};
+}
+/* Test the deer finder on 100 made-up pictures with known answers. Same seed, same answer every time. */
+function test100(v = 'v2') {
+  let s = 2026; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const out = {pictures: 100, deer: 0, found: 0, missed: 0, falseAlarms: 0, shapes: 0, right: 0, mixups: {}, others: 0, othersNamed: 0};
+  for (let i = 0; i < 100; i++) {
+    makePicture(r, r() < .5).forEach(o => {
+      const f = findDeer(o, v); out.shapes++;
+      if (o.type === 'deer') { out.deer++; if (f.yes) { out.found++; out.right++; } else out.missed++; }
+      else {
+        out.others++; if (classify(o, v).kind === TRUTH[o.type]) out.othersNamed++;
+        if (f.yes) { out.falseAlarms++; out.mixups[o.type] = (out.mixups[o.type] || 0) + 1; } else out.right++;
+      }
+    });
+  }
+  return out;
+}
+
+/* After passing a live or dead report, ask once: is it still there? */
+let askFor = null, askTimer = 0;
+function checkAsk() {
+  if (!eligible(st) || askFor || !$('sheet').hidden) return;
+  const c = items.find(c => (c.kind === 'live' || c.kind === 'dead') && !c.sim && !st.asked[c.id] && wrap(st.pos - c.at) > 20 && wrap(st.pos - c.at) < 80);
+  if (!c) return;
+  st.asked[c.id] = true; askFor = c; show('toast', false);
+  setText('askTitle', c.kind === 'live' ? `Is the ${c.animal} still there?` : `Is the dead ${c.animal} still ${c.where === 'lane' ? 'in the lane' : 'on the shoulder'}?`);
+  show('ask', true);
+  log.push({t: st.clock, type:'ask', id: c.id});
+  clearTimeout(askTimer); askTimer = setTimeout(() => answer(null), 10000);
+}
+function answer(yes) {
+  clearTimeout(askTimer);
+  const c = askFor; askFor = null; show('ask', false);
+  if (!c || yes === null) return;
+  vote(c, yes);
+}
+function vote(c, yes) {
+  if (yes) { c.yes++; if (c.kind === 'live') c.t = Date.now(); toast('Thanks. Marked as still there.'); }
+  else { c.no++; if (c.no >= 2) { items = items.filter(x => x !== c); toast('Two drivers say it is gone, so it was removed.'); } else toast('Thanks. One more No removes it.'); }
+  log.push({t: st.clock, type:'vote', id: c.id, yes});
+  renderList(); frame(0);
+}
+
+let lastSeg = null;
+function frame(dt) {
+  st.clock += dt;
+  let seg = segAt(st.pos);
+  const tr = TRAVEL[st.travel];
+  if (tr.mph !== null) st.mph = tr.mph;
+  else if (st.mode !== 'manual') st.mph = seg.limit + OFFSET[st.mode];
+  const mps = st.mph * MPH;
+  if (st.playing && st.travel !== 'home') {
+    st.pos += mps * dt;
+    if (st.pos >= ROUTE) { st.pos -= ROUTE; st.alerted = {}; st.dismissed = {}; st.rolled = {}; st.asked = {}; }
+    seg = segAt(st.pos);
+  }
+  if (st.playing && dt > 0) spawnDeer();
+  const ok = eligible(st);
+  const ev = evaluate(mps, seg.limit);
+  const focus = ev.shown || ev.nearest;
+  const next = focus ? focus.c : null, d = focus ? focus.d : Infinity, p = focus ? focus.p : 0;
+  const r = focus ? focus.r : decide({d: Infinity, mps, mph: st.mph, limit: seg.limit, weather: st.weather, p: 0});
+  const level = ok && ev.shown ? ev.maxLevel : 0;
+  const k = ev.shown ? ev.shown.k : '';
+  const s = !ok ? 'off' : level ? ((ev.shown.rank === 3 || level === 3) ? 'high' : 'caution') : 'clear';
+  const b = $('banner');
+  if (b.dataset.s !== s) b.dataset.s = s;
+  if (b.dataset.l !== String(level)) b.dataset.l = level;
+  if (b.dataset.c !== k) b.dataset.c = level ? k : '';
+  const safe = ok && level ? ev.safeMph : seg.limit;
+
+  if (!ok) {
+    setIcon('iOff'); show('bTag', false); show('bSafe', false); show('notRel', false); st.cur = null;
+    setText('bTitleT', st.enabled ? 'Alerts paused' : 'Alerts off'); setText('bDist', '');
+    setText('bSub', st.enabled ? `You are ${tr.name}. DeerDash SI only alerts people driving a car or truck.` : 'Turn alerts on to get deer warnings while you drive.');
+  } else if (level) {
+    const cl = CLASS[k];
+    setIcon(k === 'live' ? 'iLive' : k === 'zone' ? 'iZone' : 'iDead');
+    show('bTag', true); setText('bTag', ev.shown.rank === 3 ? `${cl.tag} · top priority` : cl.tag);
+    setText('bTitleT', `${what(ev.shown.c)} `); setText('bDist', `· ${fmt(ev.shown.d)}`);
+    setText('bSub', level === 3 ? `Too fast to stop safely ${WEATHER[st.weather].on}. Slow down now.` : level === 2 ? (st.mph > seg.limit + 0.5 ? `You are ${spd(st.mph - seg.limit)} ${spdUnit()} over the limit. Slow to the safe speed.` : `Too fast to be this close ${WEATHER[st.weather].on}. Slow to the safe speed.`) : cl.sub);
+    show('bSafe', true); setText('bSafeN', spd(safe));
+    show('notRel', true); st.cur = ev.shown.c;
+    /* One alert per hazard: each hazard gets one sound and one spoken message, never repeated. */
+    const rising = ev.active.filter(e => !(e.c.id in st.alerted));
+    if (st.playing && rising.length) {
+      rising.forEach(e => { st.alerted[e.c.id] = e.r.level; log.push({t: st.clock, type:'alert', id: e.c.id, kind: e.k, rank: e.rank, level: e.r.level, d: e.d, warn: e.r.warn, stop: e.r.stop, mph: st.mph, limit: seg.limit, weather: st.weather, tod: st.tod, p: e.p, safe}); });
+      tone(soundFor(k, level), `${k}:${level}`);
+      const c = ev.shown.c;
+      say(phrase(cls(c), c, spoken(ev.shown.d), spd(safe), level));
+      setText('announce', `${what(c)}, ${fmt(ev.shown.d)} ahead. Safe speed ${spd(safe)} ${metric() ? 'kilometers' : 'miles'} per hour.`);
+    }
+  } else {
+    setIcon('iClear'); show('bTag', false); show('bSafe', false); show('notRel', false); st.cur = null;
+    setText('bTitleT', 'Road clear'); setText('bDist', '');
+    let sub;
+    if (!st.playing && st.clock < 1 && st.pos === START) sub = 'Press Start demo drive to begin';
+    else if (!next) sub = 'No hazards on this route';
+    else if (d <= r.warn && p < ALERT_AT) sub = `${what(next)} in ${fmt(d)}, low chance now (${pct(p)})`;
+    else sub = `Next: ${what(next).toLowerCase()} in ${fmt(d)}`;
+    setText('bSub', sub);
+    if (st.state === 'high' || st.state === 'caution') setText('announce', 'Road clear');
+  }
+  st.state = s;
+  if (st.playing && dt > 0) checkAsk();
+
+  setText('spd', spd(st.mph)); setText('spdU', `${spdUnit()} now`); setText('bSafeU', spdUnit()); setText('advU', spdUnit().toUpperCase());
+  $('speedo').classList.toggle('over', ok && st.mph > safe + 0.5);
+  setText('lim', spd(seg.limit));
+  setText('advN', spd(safe));
+  $('adv').classList.toggle('low', ok && level > 0 && safe < seg.limit);
+  if ($('spdR') !== document.activeElement) $('spdR').value = Math.round(st.mph);
+  if (lastSeg !== seg) { setText('roadName', seg.name); lastSeg = seg; }
+  setText('wNext', next ? `${what(next)}, ${fmt(d)}` : 'None');
+  setText('wChance', next ? `${pct(p)} (${band(p)})` : '-');
+  setText('wTime', next && mps > 0 ? `${r.secs.toFixed(1)} s` : '-');
+  setText('wWarn', mps > 0 ? `${fmt(r.warn)} (${r.lead} s)` : '-');
+  setText('wStop', mps > 0 ? `${fmt(r.stop)}, ${WEATHER[st.weather].short}` : '-');
+  setText('wWho', ok ? 'This phone, driving' : st.enabled ? 'Nobody (not driving)' : 'Nobody (alerts off)');
+
+  const pt = P(st.pos), q = P(st.pos + 6);
+  const atHome = st.travel === 'home';
+  show('car', !atHome); show('homeMark', atHome);
+  if (atHome) { const h = houses.reduce((a, x) => Math.abs(x.m - st.pos) < Math.abs(a.m - st.pos) ? x : a, houses[0]); $('homeMark').setAttribute('transform', `translate(${h.x} ${h.y - 30})`); }
+  $('car').setAttribute('transform', `translate(${pt.x} ${pt.y}) rotate(${Math.atan2(q.y - pt.y, q.x - pt.x) * 180 / Math.PI + 90})`);
+  show('carBody', st.travel === 'car'); show('walker', st.travel === 'walk'); show('biker', st.travel === 'bike');
+  const s0 = wrap(st.pos), first = Math.min(r.warn, ROUTE - s0), rest = Math.max(0, r.warn - first);
+  const col = level ? (s === 'high' ? '#ff1a1a' : '#ffb000') : '#39ff14', op = ok && mps > 0 ? (level ? .55 : .35) : 0;
+  [['reach', s0, first], ['reach2', 0, rest]].forEach(([id, a, len]) => {
+    const el = $(id);
+    el.setAttribute('stroke-dasharray', `0 ${a / ROUTE * L} ${len / ROUTE * L} ${L + 10}`);
+    el.setAttribute('stroke', col); el.setAttribute('stroke-opacity', len > 0 ? op : 0);
+  });
+  moveDeer();
+  scene(dt);
+}
+
+/* The map changes with weather and time of day. */
+function scene(dt) {
+  const t = {day:[0, '#000'], dusk:[.16, '#ff6a1a'], night:[.58, '#020814']}[st.tod];
+  $('tint').setAttribute('opacity', t[0]); $('tint').setAttribute('fill', t[1]);
+  $('lights').setAttribute('opacity', st.tod === 'day' ? 0 : st.weather === 'fog' ? .12 : .24);
+  $('lights').setAttribute('transform', st.weather === 'fog' ? 'scale(.55)' : '');
+  /* Weather is shown lightly so it never pulls the driver's eyes away from the alert. */
+  $('fog').setAttribute('opacity', st.weather === 'fog' ? (st.tod === 'night' ? .12 : .18) : 0);
+  $('rain').setAttribute('opacity', st.weather === 'rain' ? .25 : 0);
+  $('snow').setAttribute('opacity', st.weather === 'snow' ? .3 : 0);
+  $('snowGround').setAttribute('opacity', st.weather === 'snow' ? .12 : 0);
+  if (!reduce) {
+    st.fx += dt;
+    $('rainP').setAttribute('patternTransform', `translate(${(-st.fx * 20) % 40} ${(st.fx * 90) % 40})`);
+    $('snowP').setAttribute('patternTransform', `translate(${Math.sin(st.fx * .5) * 3} ${(st.fx * 12) % 60})`);
+  }
+  setText('cond', `${cap(st.tod)}, ${WEATHER[st.weather].short}${st.season === 'rut' ? ', deer season' : ''}`);
+}
+
+function renderList() {
+  const now = Date.now();
+  const reps = items.filter(c => c.kind !== 'zone').sort((a, b) => CLASS[cls(b)].rank - CLASS[cls(a)].rank || aheadDist(a) - aheadDist(b));
+  if (!reps.length) $('list').innerHTML = '<li class="empty">No animals reported on this route. Tap Live animal or Dead animal when you see one.</li>';
+  else $('list').innerHTML = reps.map(c => {
+    const seg = segAt(c.at), k = cls(c), mins = Math.max(1, Math.ceil((LIVE_MIN * 60e3 - (now - c.t)) / 60e3));
+    const p = chance(c, now, st.tod, st.season);
+    const src = c.sim ? `Found by the drone's SI deer finder (simulated), ${Math.round((c.conf || .9) * 100)}% sure` : c.src === 'sensor' ? 'Seen by drone thermal camera' : `Driver report, ${c.yes} said yes, ${c.no} said no`;
+    const meta = c.kind === 'live'
+      ? `<b data-d="${c.id}">${fmt(aheadDist(c))}</b> ahead on ${esc(seg.name)}<br>${src} · chance ${pct(p)} · shown ${mins} more min`
+      : `<b data-d="${c.id}">${fmt(aheadDist(c))}</b> ahead on ${esc(seg.name)}<br>${esc(OWN[seg.owner])} · ${c.yes} said yes, ${c.no} said no`;
+    const dot = k === 'live' ? '#ff1a1a' : '#8a929a', ring = k === 'deadLane' ? ';box-shadow:0 0 0 2px #ff1a1a' : '';
+    const buttons = c.sim ? '' : `<div class="row"><span class="q">Still there?</span><button class="btn" data-v="yes" data-id="${c.id}">Yes</button><button class="btn" data-v="no" data-id="${c.id}">No</button></div>`;
+    return `<li class="card"><div class="ct"><i class="dot" style="background:${dot}${ring}"></i>${esc(what(c))}${CLASS[k].rank === 3 ? ' <small style="color:#ff6a6a;font-size:13px">top priority</small>' : ''}</div><div class="cm">${meta}</div>${buttons}</li>`;
+  }).join('');
+  const zones = items.filter(c => c.kind === 'zone');
+  $('zoneNote').textContent = `${zones.length} deer zones on this route come from New Jersey crash and carcass data. Chance a deer crosses now: ${zones.map(z => pct(chance(z, now, st.tod, st.season))).join(', ')}.`;
+  drawMarks();
+}
+function refreshDistances() { document.querySelectorAll('[data-d]').forEach(el => { const c = items.find(x => x.id === +el.dataset.d); if (c) el.textContent = fmt(aheadDist(c)); }); }
+
+let undoId = null, toastT = 0;
+function toast(msg, id) {
+  undoId = id ?? null; $('toastMsg').textContent = msg; show('toastUndo', undoId !== null); show('toast', true);
+  $('toast').style.bottom = modalOpen() ? '230px' : '16px';
+  clearTimeout(toastT); toastT = setTimeout(() => show('toast', false), 4500);
+}
+function addReport(kind, where) {
+  const c = {id:nextId++, kind, at:wrap(st.pos), animal:st.animal, yes:1, no:0, t:Date.now()};
+  if (kind === 'dead') c.where = where;
+  items.push(c); st.alerted[c.id] = 9; st.asked[c.id] = true; renderList(); tone([[1200,.12,'sine']], 'report');
+  toast(`${kind === 'live' ? `Live ${st.animal}` : `Dead ${st.animal} ${where === 'lane' ? 'in lane' : 'on shoulder'}`} reported. Shared only with DeerDash SI drivers heading this way on ${segAt(c.at).name}.`, c.id);
+}
+const modalOpen = () => !$('sheet').hidden || !$('ask').hidden;
+
+$('play').addEventListener('click', () => { audio(); st.playing = !st.playing; $('play').textContent = st.playing ? 'Pause' : 'Start demo drive'; });
+$('jump').addEventListener('click', () => {
+  const now = Date.now();
+  const cands = items.filter(c => !st.dismissed[c.id] && aheadDist(c) > 1 && chance(c, now, st.tod, st.season) >= ALERT_AT).sort((x, y) => aheadDist(x) - aheadDist(y));
+  const next = cands[0]; if (!next) { toast('No likely hazards ahead right now.'); return; }
+  const seg = segAt(next.at), mph = st.mode === 'manual' ? st.mph : seg.limit + OFFSET[st.mode];
+  const r = decide({d: 1e6, mps: Math.max(mph, 5) * MPH, mph, limit: seg.limit, weather: st.weather, p: 0, k: cls(next)});
+  st.pos = wrap(next.at - r.warn - 60); delete st.alerted[next.id]; frame(0);
+});
+const setPressed = (gid, b) => $(gid).querySelectorAll('.btn').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+const chips = (gid, attr, fn) => $(gid).addEventListener('click', e => { const b = e.target.closest(`[${attr}]`); if (!b) return; fn(b.getAttribute(attr)); setPressed(gid, b); frame(0); });
+chips('presets', 'data-m', v => { st.mode = v; });
+chips('weather', 'data-w', v => { st.weather = v; });
+chips('tod', 'data-t', v => { st.tod = v; renderList(); });
+chips('season', 'data-n', v => { st.season = v; renderList(); });
+chips('animals', 'data-a', v => { st.animal = v; });
+chips('travel', 'data-v', v => { st.travel = v; });
+const manual = v => { st.travel = 'car'; setPressed('travel', $('travel').querySelector('[data-v="car"]')); st.mode = 'manual'; st.mph = Math.max(0, Math.min(80, v)); setPressed('presets', null); frame(0); };
+$('spdR').addEventListener('input', e => manual(+e.target.value));
+$('slower').addEventListener('click', () => manual(Math.round(st.mph) - 5));
+$('faster').addEventListener('click', () => manual(Math.round(st.mph) + 5));
+$('notRel').addEventListener('click', () => {
+  const c = st.cur; if (!c) return;
+  st.dismissed[c.id] = true;
+  if (c.kind !== 'zone') { c.no++; if (c.no >= 2) items = items.filter(x => x !== c); renderList(); toast('Flagged as not relevant. Hidden for this trip and counted as a No.'); }
+  else toast('Hidden for this trip.');
+  frame(0);
+});
+$('repLive').addEventListener('click', () => { if (modalOpen()) return; audio(); addReport('live'); });
+$('repDead').addEventListener('click', () => { if (modalOpen()) return; audio(); $('sheetTitle').textContent = `Where is the dead ${st.animal}?`; show('sheet', true); $('inLane').focus(); });
+$('inLane').addEventListener('click', () => { show('sheet', false); addReport('dead', 'lane'); });
+$('onShoulder').addEventListener('click', () => { show('sheet', false); addReport('dead', 'shoulder'); });
+$('sheetCancel').addEventListener('click', () => show('sheet', false));
+$('askYes').addEventListener('click', () => answer(true));
+$('askNo').addEventListener('click', () => answer(false));
+$('toastUndo').addEventListener('click', () => { items = items.filter(c => c.id !== undoId); renderList(); show('toast', false); });
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  const c = items.find(x => x.id === +b.dataset.id); if (c) vote(c, b.dataset.v === 'yes');
+});
+function syncToggles() {
+  $('tUnits').textContent = metric() ? 'Units: metric (km/h, meters)' : 'Units: US (mph, feet)';
+  $('tSound').textContent = st.sound ? 'Sound on' : 'Sound off'; $('tSound').setAttribute('aria-pressed', st.sound);
+  $('tVoice').textContent = st.voice ? 'Voice on' : 'Voice off'; $('tVoice').setAttribute('aria-pressed', st.voice);
+  $('tEnabled').textContent = st.enabled ? 'Alerts on' : 'Alerts off'; $('tEnabled').setAttribute('aria-pressed', st.enabled);
+  setPressed('season', $('season').querySelector(`[data-n="${st.season}"]`));
+}
+$('tEnabled').addEventListener('click', () => { st.enabled = !st.enabled; if (!st.enabled) try { speechSynthesis.cancel(); } catch (e) {} save(); syncToggles(); frame(0); });
+$('tUnits').addEventListener('click', () => { st.units = metric() ? 'us' : 'metric'; save(); syncToggles(); drawLabels(); renderList(); droneRedraw(); frame(0); });
+$('tSound').addEventListener('click', () => { st.sound = !st.sound; save(); syncToggles(); });
+$('tVoice').addEventListener('click', () => { st.voice = !st.voice; if (!st.voice) try { speechSynthesis.cancel(); } catch (e) {} save(); syncToggles(); });
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea')) return;
+  if (!$('ask').hidden) { if (e.key === 'y' || e.key === 'Y') answer(true); else if (e.key === 'n' || e.key === 'N') answer(false); else if (e.key === 'Escape') answer(null); return; }
+  if (e.key === 'Escape') { show('sheet', false); return; }
+  if (modalOpen()) return;
+  if (e.key === ' ' && !e.target.matches('button')) { e.preventDefault(); $('play').click(); }
+  else if (e.key === 'l' || e.key === 'L') $('repLive').click();
+  else if (e.key === 'd' || e.key === 'D') $('repDead').click();
+  else if (e.key === 'ArrowUp') { e.preventDefault(); manual(Math.round(st.mph) + 1); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); manual(Math.round(st.mph) - 1); }
+});
+
+setInterval(() => {
+  const before = items.length;
+  items = items.filter(c => c.kind !== 'live' || c.sim || Date.now() - c.t < LIVE_MIN * 60e3);
+  if (items.length !== before) renderList(); else refreshDistances();
+}, 700);
+
+/* Test hook: our automated checks use this to drive the app and read its results. */
+window.DeerDash = {ROUTE, SEGS, START, segAt, phrase, voice: () => VOICE && VOICE.name, drone: {test100, findDeer, classify, makeShape, droneShot}, decide, chance, eligible, CLASS, cls, WEATHER, TOD, SEASON, ALERT_AT, st, log, answer, step: dt => frame(dt), freeze: v => { st.frozen = v; }, get items() { return items; }, set items(v) { items = v; renderList(); }};
+
+$('dNew').addEventListener('click', () => droneShot(drng() < .6, drng, 'New drone picture'));
+$('dTest').addEventListener('click', () => {
+  const line = (v, label) => { const t = test100(v), mix = Object.entries(t.mixups).map(([k, n]) => `${n} ${SHAPES[k].name.toLowerCase()}${n === 1 ? '' : 's'}`).join(', ');
+    return `<b>${label}:</b> found <b>${t.found} of ${t.deer}</b> deer, missed <b>${t.missed}</b>, false alarms <b>${t.falseAlarms}</b>${mix ? ` (${esc(mix)})` : ''}, right about <b>${Math.round(t.right / t.shapes * 100)}%</b> of ${t.shapes} warm shapes.`; };
+  const t2 = test100('v2');
+  $('dres').innerHTML = `100 made-up pictures with known answers.<br>${line('v1', 'Version 1')}<br>${line('v2', 'Version 2 (in use)')}<br><b>Other shapes:</b> named right (person, animal, vehicle or object) for <b>${t2.othersNamed} of ${t2.others}</b>.`;
+});
+droneShot(true, drng, 'Drone over deer zone 1');
+syncToggles(); drawLabels(); renderList();
+let last = performance.now();
+const loop = t => { const dt = Math.min(0.1, (t - last) / 1000); last = t; if (!st.frozen) frame(dt); requestAnimationFrame(loop); };
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
